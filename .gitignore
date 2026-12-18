@@ -1,0 +1,4 @@
+build/
+.gradle/
+local.properties
+phone-bridge/sidecar/node_modules/

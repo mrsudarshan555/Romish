@@ -1,0 +1,46 @@
+name: Build APK
+on:
+  push:
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true   # a newer push replaces a build still running
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: android-actions/setup-android@v3
+      - uses: gradle/actions/setup-gradle@v4     # caches Gradle + dependencies, so later builds are much faster
+        with: { gradle-version: 8.9 }
+      - name: Build (one go)
+        run: |
+          set -o pipefail
+          gradle :app:assembleDebug --no-daemon --console=plain --warning-mode=summary 2>&1 | tee build.log
+      - name: Only the errors (paste this to Claude)
+        if: failure()
+        run: |
+          { echo '### Kotlin / build errors'; echo '```'; grep -E '^e: |error:|FAILURE|What went wrong|Execution failed|> ' build.log | head -80; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: build-log
+          path: build.log
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Roamies-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+      - name: Publish the APK as a release
+        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master'
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk Roamies.apk
+          gh release delete latest --yes --cleanup-tag || true
+          gh release create latest Roamies.apk --title "Roamies (latest build)" --notes "Debug build of the Roamies phone app." --target "$GITHUB_SHA"
+        env:
+          GH_TOKEN: ${{ github.token }}

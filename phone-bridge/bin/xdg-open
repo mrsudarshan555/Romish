@@ -1,0 +1,4 @@
+#!/data/data/com.termux/files/usr/bin/bash
+# The brain opens links and files with xdg-open (Linux). On the phone that is termux-open (needs the Termux:API app, or falls back to am).
+if command -v termux-open >/dev/null 2>&1; then exec termux-open "$@"; fi
+exec am start -a android.intent.action.VIEW -d "$1" >/dev/null 2>&1
